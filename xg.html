@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0E1116">
+<title>十六型 · 性格扫描</title>
+<style>
+  :root{
+    --bg:#0E1116;
+    --panel:#151922;
+    --panel2:#1B202B;
+    --line:#2A3140;
+    --lime:#B7FF3C;
+    --pink:#FF4FA3;
+    --ink:#DCE2EC;
+    --dim:#6B7484;
+    --mono:"Courier New",Consolas,ui-monospace,monospace;
+    --sans:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    background:var(--bg);color:var(--ink);font-family:var(--sans);
+    overflow:hidden;-webkit-font-smoothing:antialiased;
+  }
+  /* 网格 + 扫描线 + 暗角 */
+  .fx{position:fixed;inset:0;pointer-events:none;z-index:60}
+  .fx::before{
+    content:"";position:absolute;inset:0;
+    background-image:linear-gradient(rgba(183,255,60,.035) 1px,transparent 1px),
+                     linear-gradient(90deg,rgba(183,255,60,.035) 1px,transparent 1px);
+    background-size:26px 26px;
+  }
+  .fx::after{
+    content:"";position:absolute;inset:0;
+    background:repeating-linear-gradient(180deg,rgba(0,0,0,.22) 0 1px,transparent 1px 3px),
+               radial-gradient(circle at 50% 40%,transparent 45%,rgba(0,0,0,.55) 100%);
+    mix-blend-mode:multiply;
+  }
+  .view{display:none;position:fixed;inset:0;overflow-y:auto;overflow-x:hidden}
+  .view.on{display:block}
+  .wrap{min-height:100%;max-width:520px;margin:0 auto;padding:26px 20px 34px;display:flex;flex-direction:column;position:relative;z-index:2}
+
+  /* 通用像素件 */
+  .mono{font-family:var(--mono)}
+  .tag{
+    display:inline-block;font-family:var(--mono);font-size:10px;letter-spacing:.22em;
+    color:var(--lime);border:1px solid rgba(183,255,60,.4);padding:3px 7px;
+  }
+  .btn{
+    font-family:var(--sans);font-size:15px;letter-spacing:.06em;color:#08110A;
+    background:var(--lime);border:0;padding:15px 22px;cursor:pointer;
+    box-shadow:4px 4px 0 #3E5A14;transition:transform .1s ease,box-shadow .1s ease;
+  }
+  .btn:active{transform:translate(4px,4px);box-shadow:0 0 0 #3E5A14}
+  .btn.ghost{background:transparent;color:var(--ink);box-shadow:4px 4px 0 #232A36;border:1px solid var(--line)}
+  .btn.ghost:active{transform:translate(4px,4px);box-shadow:0 0 0 #232A36}
+
+  /* ============ 启动码 ============ */
+  #boot .wrap{justify-content:center}
+  .term{
+    border:1px solid var(--line);background:linear-gradient(180deg,var(--panel),#11151C);
+    padding:20px 18px;position:relative;
+  }
+  .term::before,.term::after{
+    content:"";position:absolute;width:10px;height:10px;border:2px solid var(--lime);
+  }
+  .term::before{top:-2px;left:-2px;border-right:0;border-bottom:0}
+  .term::after{bottom:-2px;right:-2px;border-left:0;border-top:0}
+  .term .row{font-family:var(--mono);font-size:11.5px;letter-spacing:.06em;color:var(--dim);line-height:2.1}
+  .term .row b{color:var(--lime);font-weight:400}
+  .term h1{font-size:26px;font-weight:700;letter-spacing:.02em;margin:16px 0 6px}
+  .term h1 span{color:var(--lime)}
+  .term p{font-size:13px;line-height:1.95;color:#9AA3B2;margin-bottom:18px}
+  .code{display:flex;gap:10px;margin:6px 0 16px}
+  .code input{
+    width:52px;height:58px;background:#0B0E13;border:1px solid var(--line);
+    color:var(--lime);font-family:var(--mono);font-size:24px;text-align:center;outline:none;
+    transition:border-color .15s,box-shadow .15s;
+  }
+  .code input:focus{border-color:var(--lime);box-shadow:0 0 0 1px rgba(183,255,60,.35),0 0 18px rgba(183,255,60,.12)}
+  .err{font-family:var(--mono);font-size:11px;color:var(--pink);letter-spacing:.1em;height:16px;opacity:0;transition:opacity .2s}
+  .err.on{opacity:1}
+  .shake{animation:sk .3s}
+  @keyframes sk{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+
+  /* ============ 开场 ============ */
+  #intro .wrap{justify-content:center}
+  .log{font-family:var(--mono);font-size:12px;line-height:2.2;color:var(--dim);min-height:150px}
+  .log b{color:var(--lime);font-weight:400}
+  .log .cur{display:inline-block;width:8px;height:13px;background:var(--lime);vertical-align:-2px;animation:bl 1s steps(2) infinite}
+  @keyframes bl{0%,49%{opacity:1}50%,100%{opacity:0}}
+  .intro-title{font-size:34px;font-weight:800;letter-spacing:.01em;line-height:1.25;margin:22px 0 10px}
+  .intro-title em{font-style:normal;color:var(--lime)}
+  .intro-sub{font-size:13px;color:#9AA3B2;line-height:2;margin-bottom:24px}
+
+  /* ============ 答题 ============ */
+  #play .wrap{padding:22px 20px 30px;justify-content:flex-start;position:relative}
+  .hud{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+  .stage{font-family:var(--mono);font-size:11px;letter-spacing:.16em;color:var(--dim)}
+  .stage b{color:var(--lime);font-weight:400;font-size:13px}
+  .sound{
+    width:30px;height:26px;border:1px solid var(--line);background:transparent;color:var(--dim);
+    font-family:var(--mono);font-size:11px;cursor:pointer;line-height:1;
+  }
+  .sound.off{color:#4A5160}
+  .meters{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;margin-bottom:16px;
+    border:1px solid var(--line);padding:12px 12px;background:rgba(21,25,34,.6)}
+  .meter{display:flex;align-items:center;gap:6px}
+  .meter i{font-family:var(--mono);font-style:normal;font-size:10.5px;color:var(--dim);width:9px;text-align:center}
+  .meter i.win{color:var(--lime)}
+  .meter i.lose{color:var(--pink)}
+  .segs{display:flex;gap:2px;flex:1}
+  .segs u{flex:1;height:6px;background:#232A36;text-decoration:none}
+  .segs u.f1{background:var(--lime)}
+  .segs u.f2{background:var(--pink)}
+
+  .progress{height:6px;background:#1B202B;border:1px solid var(--line);margin-bottom:22px;position:relative}
+  .progress i{display:block;height:100%;width:0;background:var(--lime);transition:width .35s ease;
+    box-shadow:0 0 14px rgba(183,255,60,.5)}
+
+  .qbox{margin-top:auto;border:1px solid var(--line);background:linear-gradient(180deg,var(--panel2),var(--panel));
+    padding:22px 20px 26px;position:relative;margin-bottom:18px}
+  .qbox::before{content:"▼";position:absolute;left:20px;top:-9px;font-size:12px;color:var(--lime);background:var(--panel2);padding:0 3px}
+  .qidx{font-family:var(--mono);font-size:10px;letter-spacing:.2em;color:var(--dim);margin-bottom:12px}
+  .qtext{font-size:19px;line-height:1.75;font-weight:600;letter-spacing:.01em}
+  .qtext .hl{color:var(--lime)}
+
+  .opts{display:flex;flex-direction:column;gap:12px}
+  .opt{
+    display:flex;gap:14px;align-items:flex-start;text-align:left;width:100%;
+    padding:17px 16px;background:#12161E;border:1px solid var(--line);color:var(--ink);
+    font-family:var(--sans);font-size:15px;line-height:1.65;cursor:pointer;
+    box-shadow:3px 3px 0 #1D2330;transition:border-color .12s,transform .1s,box-shadow .1s,background .12s;
+  }
+  .opt:active{transform:translate(3px,3px);box-shadow:0 0 0 #1D2330}
+  .opt .k{
+    font-family:var(--mono);font-size:11px;color:#08110A;background:var(--dim);
+    width:20px;height:20px;flex:0 0 20px;display:flex;align-items:center;justify-content:center;
+    margin-top:2px;font-weight:700;
+  }
+  .opt.sel{border-color:var(--lime);background:rgba(183,255,60,.09)}
+  .opt.sel .k{background:var(--lime)}
+  .foot{margin:18px 0 auto;font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:#4E5666;text-align:center}
+
+  /* 转场白块 */
+  .wipe{position:fixed;inset:0;background:var(--lime);z-index:55;transform:translateX(-101%);pointer-events:none}
+  .wipe.go{transition:transform .34s cubic-bezier(.75,0,.25,1)}
+
+  /* ============ 结果 ============ */
+  #card .wrap{padding:24px 20px 36px}
+  .cardtop{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;gap:12px}
+  .cardtop .mono{white-space:nowrap;letter-spacing:.1em!important;font-size:9.5px!important;padding-right:2px}
+  .typebox{background:linear-gradient(180deg,#1A2029,#12161E);border:1px solid var(--line);
+    padding:22px 18px 20px;margin-bottom:16px}
+  .letters{display:flex;gap:8px;margin-bottom:16px}
+  .letters div{
+    flex:1;height:64px;display:flex;align-items:center;justify-content:center;
+    font-family:var(--mono);font-size:34px;font-weight:700;color:var(--lime);
+    border:1px solid rgba(183,255,60,.45);background:rgba(183,255,60,.06);
+    text-shadow:0 0 18px rgba(183,255,60,.45);
+  }
+  .letters div.dim{color:#3F4856;border-color:#252C38;background:#0F131A;text-shadow:none}
+  .tname{font-size:28px;font-weight:800;letter-spacing:.02em;line-height:1.3}
+  .tcode{font-family:var(--mono);font-size:11px;letter-spacing:.24em;color:var(--dim);margin-top:6px}
+  .tline{font-size:14.5px;line-height:1.95;color:#A9B2C1;margin-top:14px;font-weight:300}
+  .axis{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+  .axis .row{display:flex;align-items:center;gap:8px;margin-bottom:9px}
+  .axis .row:last-child{margin-bottom:0}
+  .axis .row span{font-family:var(--mono);font-size:10px;color:var(--dim);width:46px;letter-spacing:.1em}
+  .axis .row div{flex:1;height:5px;background:#232A36;position:relative}
+  .axis .row div i{position:absolute;left:0;top:0;height:100%;background:var(--lime)}
+  .axis .row em{font-family:var(--mono);font-style:normal;font-size:10px;color:#7C8698;width:30px;text-align:right}
+
+  .traits{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 4px}
+  .traits span{font-size:12px;padding:6px 10px;border:1px solid var(--line);color:#9AA3B2;letter-spacing:.04em}
+  .pairbox{border:1px solid var(--line);padding:14px 16px;margin-top:16px;display:flex;gap:12px;align-items:center}
+  .pairbox b{font-family:var(--mono);color:var(--pink);font-size:13px;letter-spacing:.14em}
+  .pairbox p{font-size:13px;line-height:1.75;color:#8D96A6;font-weight:300}
+  .cardbot{margin-top:auto;padding-top:16px;display:flex;flex-direction:column;gap:10px}
+  .alltitle{font-family:var(--mono);font-size:10px;letter-spacing:.2em;color:#4E5666;margin:18px 0 10px;text-align:center}
+  .qwater{position:fixed;right:8px;bottom:14px;font-family:var(--mono);font-weight:700;font-size:126px;line-height:1;color:rgba(183,255,60,.05);pointer-events:none;z-index:1}
+  .grid16{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+  .grid16 u{
+    font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-decoration:none;
+    padding:9px 0;text-align:center;border:1px solid #232A36;color:#5C6576;
+  }
+  .grid16 u.me{color:#08110A;background:var(--lime);border-color:var(--lime);font-weight:700}
+
+  @media (min-width:540px){
+    .letters div{font-size:40px}
+  }
+</style>
+</head>
+<body>
+<div class="fx"></div>
+<div class="wipe" id="wipe"></div>
+
+<!-- ============ 启动码 ============ -->
+<div id="boot" class="view on">
+  <div class="wrap">
+    <div class="term">
+      <div class="row">SYSTEM :: PERSONALITY SCANNER v2.6<br>MEM 64K OK / CORE READY</div>
+      <h1>输入<span>启动码</span></h1>
+      <p>四位数。扫描器只认这一组密码，<br>拿到了才开始。</p>
+      <div class="code" id="code">
+        <input inputmode="numeric" maxlength="1" autocomplete="off">
+        <input inputmode="numeric" maxlength="1" autocomplete="off">
+        <input inputmode="numeric" maxlength="1" autocomplete="off">
+        <input inputmode="numeric" maxlength="1" autocomplete="off">
+      </div>
+      <div class="err" id="err">ERROR 403 · CODE REJECTED</div>
+      <button class="btn" id="bootGo" style="width:100%">ENTER</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 开场 ============ -->
+<div id="intro" class="view">
+  <div class="wrap">
+    <div class="log" id="log"></div>
+    <h2 class="intro-title">你的性格<br>在<em>哪一格</em></h2>
+    <p class="intro-sub">十六道小题，每题只有两个选项。<br>答完，四个字母会自己亮起来。</p>
+    <button class="btn" id="startBtn" style="display:none">▶ 开始扫描</button>
+  </div>
+</div>
+
+<!-- ============ 答题 ============ -->
+<div id="play" class="view">
+  <div class="wrap">
+    <div class="hud">
+      <span class="stage">STAGE <b id="stg">01</b> / 16</span>
+      <button class="sound" id="snd" title="音效">♪ ON</button>
+    </div>
+    <div class="meters" id="meters"></div>
+    <div class="progress"><i id="prog"></i></div>
+    <div class="qbox">
+      <div class="qidx" id="qidx">QUESTION 01</div>
+      <div class="qtext" id="qtext"></div>
+    </div>
+    <div class="opts" id="opts"></div>
+    <div class="foot">A / B 任选其一 · 没有中间项</div>
+    <div class="qwater" id="qwater">01</div>
+  </div>
+</div>
+
+<!-- ============ 结果 ============ -->
+<div id="card" class="view">
+  <div class="wrap" id="cardWrap"></div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var PASS = [54,54,56,56];           /* 6688 */
+  var KEY  = "sixteenTypePass_v1";
+
+  /* ---------- 16 题：四组二元维度 ---------- */
+  var AXES = [
+    {a:"E", b:"I", name:"能量"},
+    {a:"S", b:"N", name:"信息"},
+    {a:"T", b:"F", name:"决策"},
+    {a:"J", b:"P", name:"节奏"}
+  ];
+
+  var QS = [
+    {x:0, q:"周末两天完全没人约，你的感觉是", a:"太好了，正好清静", b:"有点空，想找人说说话"},
+    {x:1, q:"别人给你讲一件事，你先在意的是", a:"具体发生了什么", b:"这背后说明了什么"},
+    {x:2, q:"朋友跟你抱怨工作，你的第一反应", a:"帮他想办法", b:"先安慰他"},
+    {x:3, q:"出门旅行之前，你会", a:"把行程基本排好", b:"到了再说"},
+
+    {x:0, q:"在一个都不太熟的饭局上，你通常", a:"先听，等有人来问我", b:"主动开口，先把话头起起来"},
+    {x:1, q:"买一个东西之前，你更相信", a:"参数、评价、比过价", b:"直觉，喜欢就买"},
+    {x:2, q:"做决定的时候，你更信", a:"事实和逻辑", b:"感受和在意的人"},
+    {x:3, q:"离截止还有一周，你", a:"现在就开始做", b:"最后两天效率最高"},
+
+    {x:0, q:"想到一件开心的事，你会", a:"自己先消化一会儿", b:"马上发给别人"},
+    {x:1, q:"你更容易被什么吸引", a:"做得扎实的东西", b:"有想法的东西"},
+    {x:2, q:"有人在群里说错话被怼，你的第一感觉", a:"他自己不注意", b:"有点替他难受"},
+    {x:3, q:"事情突然变了，你的第一反应", a:"有点烦，得重新安排", b:"无所谓，随机应变"},
+
+    {x:0, q:"忙碌一周后，恢复精力的方式是", a:"一个人待着", b:"出门见朋友"},
+    {x:1, q:"做计划的时候，你习惯", a:"一步一步写清楚", b:"先想个大概方向"},
+    {x:2, q:"被人当面指出问题", a:"有道理就行，不介意语气", b:"会先在意他说话的态度"},
+    {x:3, q:"你的待办清单", a:"有条理，做完会打勾", b:"记在脑子里，想到哪做到哪"}
+  ];
+
+  /* ---------- 16 型 ---------- */
+  var TYPES = {
+    INTJ:{n:"独行的架构师", t:"你脑子里总有一张别人看不见的图。", k:["想得远","不解释","讨厌无效社交"], p:"ENFP"},
+    INTP:{n:"拆东西的人", t:"看见任何东西，你都想先打开看看里面。", k:["好奇","较真","拖但快乐"], p:"ENFJ"},
+    ENTJ:{n:"天生的指挥", t:"你不喜欢等别人做决定。", k:["目标感","直说","效率至上"], p:"INFP"},
+    ENTP:{n:"抬杠型发明家", t:"你能从任何结论里找出一个反例。", k:["反应快","爱辩","点子多"], p:"ISFJ"},
+    INFJ:{n:"守夜人", t:"你看得见别人没说出口的那部分。", k:["敏感","有原则","需要独处"], p:"ENTP"},
+    INFP:{n:"心里有剧场", t:"你的一天，在脑子里能拍成一部电影。", k:["理想主义","心软","慢热"], p:"ENTJ"},
+    ENFJ:{n:"人群里的火", t:"你走到哪儿，哪儿就有人开始说话。", k:["体贴","会张罗","怕冷场"], p:"INTP"},
+    ENFP:{n:"走神的天才", t:"你同时开着八个窗口，还都觉得有意思。", k:["热情","发散","真心"], p:"INTJ"},
+    ISTJ:{n:"靠谱的老实人", t:"你答应的事，别人不用再问第二遍。", k:["守时","讲规矩","不吹牛"], p:"ENFP"},
+    ISFJ:{n:"记得所有人的", t:"你记得谁不吃香菜，谁上个月感冒了。", k:["细心","温和","不争"], p:"ENTP"},
+    ESTJ:{n:"把事办成的人", t:"你不擅长说漂亮话，但事情总会落地。", k:["务实","能执行","讲规则"], p:"INFP"},
+    ESFJ:{n:"组局的那个人", t:"没有你，这群人早就散了。", k:["热情","顾人","爱操心"], p:"INTP"},
+    ISTP:{n:"上手就会", t:"说明书你从来不看，动手就会。", k:["冷静","手巧","不废话"], p:"ENFJ"},
+    ISFP:{n:"凭感觉活着", t:"你不太解释自己，但审美很准。", k:["温柔","随性","有品味"], p:"ENTJ"},
+    ESTP:{n:"先干了再说", t:"你想不了那么多，先试试。", k:["敢","反应快","不怕摔"], p:"INFJ"},
+    ESFP:{n:"现场的气氛", t:"你在的地方，时间过得特别快。", k:["会玩","直接","有感染力"], p:"ISTJ"}
+  };
+  var ALLCODES = Object.keys(TYPES);
+
+  /* ---------- 状态 ---------- */
+  var count = [0,0,0,0];   /* 每个维度选 a 的次数（0-4） */
+  var answered = [0,0,0,0];/* 每个维度已答题数 */
+  var idx = 0;
+  var answers = [];
+  var soundOn = true;
+  var actx = null;
+
+  var $ = function(id){ return document.getElementById(id); };
+  var views = { boot:$("boot"), intro:$("intro"), play:$("play"), card:$("card") };
+  var wipe = $("wipe");
+
+  function show(el){
+    Object.keys(views).forEach(function(k){ views[k].classList.remove("on"); });
+    el.classList.add("on");
+    el.scrollTop = 0;
+  }
+
+  /* ---------- 8bit 音效 ---------- */
+  function beep(freq, dur, type){
+    if(!soundOn) return;
+    try{
+      if(!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+      var o = actx.createOscillator(), g = actx.createGain();
+      o.type = type || "square";
+      o.frequency.value = freq;
+      g.gain.setValueAtTime(0.055, actx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + dur);
+      o.connect(g); g.connect(actx.destination);
+      o.start(); o.stop(actx.currentTime + dur);
+    }catch(e){}
+  }
+  $("snd").addEventListener("click", function(){
+    soundOn = !soundOn;
+    this.textContent = soundOn ? "♪ ON" : "♪ OFF";
+    this.classList.toggle("off", !soundOn);
+    if(soundOn) beep(880,.08);
+  });
+
+  /* ---------- 启动码 ---------- */
+  var codeInputs = $("code").querySelectorAll("input");
+  codeInputs.forEach(function(inp, i){
+    inp.addEventListener("input", function(){
+      inp.value = inp.value.replace(/\D/g,"").slice(0,1);
+      if(inp.value && i < 3) codeInputs[i+1].focus();
+      if([].every.call(codeInputs, function(x){ return x.value; })) checkCode();
+    });
+    inp.addEventListener("keydown", function(e){
+      if(e.key === "Backspace" && !inp.value && i > 0) codeInputs[i-1].focus();
+      if(e.key === "Enter") checkCode();
+    });
+  });
+  function clearCode(){ codeInputs.forEach(function(x){ x.value=""; }); codeInputs[0].focus(); }
+
+  var bootBtn = $("bootGo");
+  var bootBtnTxt = "ENTER";
+  var bootBusy = false;
+  function flashBtn(txt, ms){
+    bootBtn.textContent = txt;
+    setTimeout(function(){ bootBtn.textContent = bootBtnTxt; }, ms || 1500);
+  }
+
+  function checkCode(){
+    if(bootBusy) return;
+    var v = [].map.call(codeInputs, function(x){ return x.value; }).join("");
+    if(v.length < 4){
+      flashBtn("✕ 先填满四位", 1600);
+      $("err").textContent = "ERROR 400 · 四位数字都要填";
+      $("err").classList.add("on");
+      $("code").classList.add("shake");
+      setTimeout(function(){ $("code").classList.remove("shake"); },330);
+      setTimeout(function(){ $("err").classList.remove("on"); },1600);
+      return;
+    }
+    var ok = v.split("").every(function(ch, i){ return ch === String.fromCharCode(PASS[i]); });
+    if(ok){
+      bootBusy = true;
+      bootBtn.textContent = "✓ 通过，正在启动";
+      try{ sessionStorage.setItem(KEY,"1"); }catch(e){}
+      beep(660,.09); setTimeout(function(){ beep(990,.12); },110);
+      setTimeout(toIntro, 260);
+    }else{
+      $("err").textContent = "ERROR 403 · 码不对，再试一次";
+      $("err").classList.add("on");
+      $("code").classList.add("shake");
+      beep(160,.18);
+      flashBtn("✕ 码不对", 1600);
+      setTimeout(function(){ $("code").classList.remove("shake"); },330);
+      setTimeout(function(){ $("err").classList.remove("on"); },1600);
+      clearCode();
+    }
+  }
+  $("bootGo").addEventListener("click", checkCode);
+
+  /* ---------- 开场打字 ---------- */
+  var LOG = [
+    "> 扫描仪已就绪",
+    "> 读取 16 组行为样本",
+    "> 四个维度：能量 / 信息 / 决策 / 节奏",
+    "> 按开始，回答 16 题"
+  ];
+  var logTimer = null;
+  function toIntro(){
+    show(views.intro);
+    var box = $("log");
+    box.innerHTML = "";
+    /* 按钮立即出现，不等打字动画（动画只做装饰） */
+    $("startBtn").style.display = "block";
+    var li = 0, ci = 0, line = null;
+    clearInterval(logTimer);
+    logTimer = setInterval(function(){
+      if(li >= LOG.length){
+        clearInterval(logTimer);
+        box.querySelectorAll(".cur").forEach(function(c){ c.remove(); });
+        return;
+      }
+      if(ci === 0){
+        line = document.createElement("div");
+        box.appendChild(line);
+      }
+      var txt = LOG[li];
+      ci++;
+      line.innerHTML = txt.slice(0, ci) + (ci < txt.length ? '<span class="cur"></span>' : "");
+      if(ci >= txt.length){ li++; ci = 0; }
+    }, 26);
+  }
+
+  /* ---------- 属性条 ---------- */
+  function renderMeters(){
+    var html = "";
+    AXES.forEach(function(ax, i){
+      var c = count[i];                    /* 选 a 的次数 */
+      var n = answered[i];                 /* 该维度已答数 */
+      var la = (n > 0 && c > n - c) ? "win" : "", lb = (n > 0 && c < n - c) ? "win" : "";
+      html += '<div class="meter"><i class="'+la+'">'+ax.a+'</i><div class="segs">';
+      for(var s=0;s<4;s++){
+        var cls = (s < c) ? "f1" : ((s < n) ? "f2" : "");
+        html += '<u class="' + cls + '"></u>';
+      }
+      html += '</div><i class="'+lb+'">'+ax.b+'</i></div>';
+    });
+    $("meters").innerHTML = html;
+  }
+
+  /* ---------- 渲染一题 ---------- */
+  function renderQ(){
+    var q = QS[idx];
+    $("stg").textContent = pad(idx+1);
+    $("qwater").textContent = pad(idx+1);
+    $("qidx").textContent = "QUESTION " + pad(idx+1) + "  ·  " + AXES[q.x].name;
+    $("qtext").innerHTML = q.q;
+    $("prog").style.width = Math.max(3, (idx / QS.length * 100)) + "%";
+    $("opts").innerHTML =
+      '<button class="opt" data-v="a"><span class="k">A</span><span>' + q.a + '</span></button>' +
+      '<button class="opt" data-v="b"><span class="k">B</span>' + q.b + '</button>';
+    [].forEach.call($("opts").querySelectorAll(".opt"), function(btn){
+      btn.addEventListener("click", function(){ answer(btn.dataset.v, btn); });
+    });
+    renderMeters();
+  }
+  function pad(n){ return n < 10 ? "0" + n : "" + n; }
+
+  function answer(v, btn){
+    if(btn.dataset.done) return;
+    [].forEach.call($("opts").querySelectorAll(".opt"), function(b){ b.dataset.done = "1"; });
+    btn.classList.add("sel");
+    beep(v === "a" ? 740 : 620, .09);
+
+    var q = QS[idx];
+    if(v === "a") count[q.x] += 1;
+    answered[q.x] += 1;
+    answers[idx] = v;
+    renderMeters();
+
+    setTimeout(function(){
+      if(idx + 1 < QS.length){ turn(function(){ idx++; renderQ(); }); }
+      else { turn(function(){ finish(); }); }
+    }, 230);
+  }
+
+  /* ---------- 白块转场 ---------- */
+  var turning = false;
+  function turn(mid){
+    if(turning) return;
+    turning = true;
+    wipe.classList.add("go");
+    wipe.style.transform = "translateX(0)";
+    setTimeout(function(){
+      mid && mid();
+      beep(420, .05);
+      wipe.style.transform = "translateX(101%)";
+      setTimeout(function(){
+        wipe.classList.remove("go");
+        wipe.style.transform = "translateX(-101%)";
+        turning = false;
+      }, 350);
+    }, 340);
+  }
+
+  /* ---------- 结果 ---------- */
+  function finish(){
+    $("prog").style.width = "100%";
+    var code = "", pcts = [];
+    AXES.forEach(function(ax, i){
+      var c = count[i];
+      var pickA = c >= 2;              /* a 为 E/S/T/J */
+      code += pickA ? ax.a : ax.b;
+      pcts.push({ ax:ax, a:c, b:4-c, pick: pickA ? ax.a : ax.b });
+    });
+    var t = TYPES[code] || TYPES["INFP"];
+    var full = (count[0]-0)+(count[1])+(count[2])+(count[3]);
+
+    var html = "";
+    html += '<div class="cardtop"><span class="tag">SCAN COMPLETE</span>' +
+            '<span class="mono" style="font-size:10px;letter-spacing:.2em;color:#4E5666">NO.' + code + '</span></div>';
+
+    html += '<div class="typebox">';
+    html += '<div class="letters">';
+    code.split("").forEach(function(ch){ html += '<div>'+ch+'</div>'; });
+    html += '</div>';
+    html += '<div class="tname">'+t.n+'</div>';
+    html += '<div class="tcode">'+code+' · 十六型之一</div>';
+    html += '<div class="tline">'+t.t+'</div>';
+    html += '<div class="axis">';
+    pcts.forEach(function(p){
+      var pct = Math.round(Math.max(p.a, p.b) / 4 * 100);
+      html += '<div class="row"><span>'+p.ax.a+' / '+p.ax.b+'</span>' +
+              '<div><i style="width:'+pct+'%"></i></div>' +
+              '<em>'+p.pick+' '+pct+'%</em></div>';
+    });
+    html += '</div>';
+    html += '<div class="traits">'+t.k.map(function(k){ return '<span>'+k+'</span>'; }).join("")+'</div>';
+    html += '</div>';
+
+    html += '<div class="pairbox"><b>'+t.p+'</b><p>和你最容易互相看懂的，是这一型。<br>TA 身上有的，正好是你不太有的。</p></div>';
+
+    html += '<div class="alltitle">— 十六格 —</div><div class="grid16">';
+    ALLCODES.forEach(function(c){
+      html += '<u class="'+(c === code ? "me" : "")+'">'+c+'</u>';
+    });
+    html += '</div>';
+
+    html += '<div class="cardbot">' +
+              '<button class="btn ghost" id="againBtn">↺ 再扫一次</button>' +
+              '<button class="btn" id="shareBtn">截图存下这张卡</button>' +
+            '</div>';
+
+    $("cardWrap").innerHTML = html;
+    show(views.card);
+
+    $("againBtn").addEventListener("click", function(){
+      reset(); turn(function(){ show(views.play); renderQ(); });
+    });
+    $("shareBtn").addEventListener("click", function(){
+      this.textContent = "截图保存就好";
+      var self = this;
+      setTimeout(function(){ self.textContent = "截图存下这张卡"; }, 1800);
+    });
+    setTimeout(function(){ beep(523,.09); setTimeout(function(){ beep(784,.14); },100); }, 120);
+  }
+
+  /* ---------- 启动 ---------- */
+  function reset(){
+    count = [0,0,0,0]; answered = [0,0,0,0]; idx = 0; answers = [];
+  }
+  $("startBtn").addEventListener("click", function(){
+    beep(880,.08);
+    reset();
+    turn(function(){
+      show(views.play);
+      renderQ();
+    });
+  });
+
+  try{
+    if(sessionStorage.getItem(KEY) === "1"){
+      show(views.intro);
+      toIntro();
+    }
+  }catch(e){}
+  setTimeout(function(){ if(views.boot.classList.contains("on")) codeInputs[0].focus(); }, 280);
+})();
+</script>
+</body>
+</html>
